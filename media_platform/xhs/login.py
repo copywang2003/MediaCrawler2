@@ -209,6 +209,7 @@ class XiaoHongShuLogin(AbstractLogin):
             utils.show_qrcode,
             base64_qrcode_img,
             terminal=show_qrcode_in_terminal,
+            terminal_size=config.TERMINAL_QRCODE_SIZE,
         )
         asyncio.get_running_loop().run_in_executor(executor=None, func=partial_show_qrcode)
 

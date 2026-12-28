@@ -41,6 +41,10 @@ from . import utils
 from .httpx_util import make_async_client
 
 
+DEFAULT_TERMINAL_QRCODE_SIZE = 42
+MIN_TERMINAL_QRCODE_SIZE = 21
+
+
 async def find_login_qrcode(page: Page, selector: str) -> str:
     """find login qrcode image from target selector"""
     try:
@@ -102,30 +106,50 @@ def _add_qrcode_border(image: Image.Image) -> Image.Image:
     return new_image
 
 
-def _render_qrcode_for_terminal(image: Image.Image, terminal_width: Optional[int] = None) -> str:
-    """Render a QR code image with double-width blocks for terminal scanning."""
+def _render_qrcode_for_terminal(
+    image: Image.Image,
+    terminal_width: Optional[int] = None,
+    max_cells: Optional[int] = None,
+) -> str:
+    """Render a QR code image with double-width half blocks for terminal scanning."""
     terminal_width = terminal_width or shutil.get_terminal_size((100, 40)).columns
-    max_cells = max(21, terminal_width // 2)
-    target_width = min(image.width, max_cells)
+    requested_cells = max_cells or DEFAULT_TERMINAL_QRCODE_SIZE
+    requested_cells = max(MIN_TERMINAL_QRCODE_SIZE, requested_cells)
+    terminal_limit = max(MIN_TERMINAL_QRCODE_SIZE, terminal_width // 2)
+    target_width = min(image.width, requested_cells, terminal_limit)
     target_height = max(1, round(image.height * target_width / image.width))
     image = image.convert("L").resize((target_width, target_height), Image.Resampling.NEAREST)
 
     lines = []
-    for y in range(image.height):
+    for y in range(0, image.height, 2):
         line = []
         for x in range(image.width):
-            line.append("██" if image.getpixel((x, y)) < 128 else "  ")
+            top_black = image.getpixel((x, y)) < 128
+            bottom_black = y + 1 < image.height and image.getpixel((x, y + 1)) < 128
+            if top_black and bottom_black:
+                line.append("██")
+            elif top_black:
+                line.append("▀▀")
+            elif bottom_black:
+                line.append("▄▄")
+            else:
+                line.append("  ")
         lines.append("".join(line).rstrip())
     return "\n".join(lines)
 
 
-def show_qrcode(qr_code, terminal: bool = False, terminal_width: Optional[int] = None) -> None:  # type: ignore
+def show_qrcode(
+    qr_code,
+    terminal: bool = False,
+    terminal_width: Optional[int] = None,
+    terminal_size: Optional[int] = None,
+) -> None:  # type: ignore
     """Parse a base64 encoded QR code image and display it."""
     image = _add_qrcode_border(_decode_qrcode_image(qr_code))
 
     if terminal:
         print("\nScan the QR code below with Xiaohongshu app and confirm login on your phone.")
-        print(_render_qrcode_for_terminal(image, terminal_width=terminal_width))
+        print(_render_qrcode_for_terminal(image, terminal_width=terminal_width, max_cells=terminal_size))
         print("Waiting for scan confirmation ...\n")
         return
 

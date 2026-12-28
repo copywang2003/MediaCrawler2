@@ -72,6 +72,10 @@ CUSTOM_BROWSER_PATH = ""
 # 注意：即使设置为 True，某些反检测功能在无头模式下可能无法正常工作
 CDP_HEADLESS = True
 
+# 终端二维码最大宽度，单位为渲染格数。实际字符宽度约为该值 * 2，高度约为该值 / 2。
+# 数值越小越省空间，过小可能影响扫码识别；建议 36 到 48。
+TERMINAL_QRCODE_SIZE = 42
+
 # 浏览器启动超时时间（秒）
 BROWSER_LAUNCH_TIMEOUT = 60
 

@@ -32,3 +32,23 @@ def test_show_qrcode_in_terminal_does_not_open_image_viewer(monkeypatch, capsys)
     assert "Scan the QR code below" in output
     assert "Waiting for scan confirmation" in output
     assert "██" in output
+
+
+def test_terminal_qrcode_is_capped_on_wide_terminals(capsys):
+    image = Image.new("RGB", (200, 200), "black")
+
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    qr_code = base64.b64encode(buffer.getvalue()).decode("utf-8")
+
+    crawler_util.show_qrcode(
+        qr_code,
+        terminal=True,
+        terminal_width=200,
+        terminal_size=36,
+    )
+
+    output = capsys.readouterr().out
+    qr_lines = [line for line in output.splitlines() if any(ch in line for ch in "█▀▄")]
+    assert max(len(line) for line in qr_lines) <= 72
+    assert len(qr_lines) <= 18
