@@ -19,7 +19,7 @@
 
 import json
 import re
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 import humps
 
@@ -27,6 +27,20 @@ import humps
 class XiaoHongShuExtractor:
     def __init__(self):
         pass
+
+    def _parse_initial_state(self, html: str) -> Optional[Dict[str, Any]]:
+        match = re.search(r"<script>window\.__INITIAL_STATE__=(.*?)</script>", html, re.S)
+        if match is None:
+            return None
+
+        state = match.group(1)
+        state = re.sub(r"new Set\((\[[^)]*\])\)", r"\1", state)
+        state = re.sub(
+            r"(?P<prefix>[:\[,])\s*undefined(?P<suffix>\s*[,}\]])",
+            r"\g<prefix>null\g<suffix>",
+            state,
+        )
+        return json.loads(state, strict=False)
 
     def extract_note_detail_from_html(self, note_id: str, html: str) -> Optional[Dict]:
         """Extract note details from HTML
@@ -41,13 +55,11 @@ class XiaoHongShuExtractor:
             # Either a CAPTCHA appeared or the note doesn't exist
             return None
 
-        state = re.findall(r"window.__INITIAL_STATE__=({.*})</script>", html)[
-            0
-        ].replace("undefined", '""')
-        if state != "{}":
-            note_dict = humps.decamelize(json.loads(state))
-            return note_dict["note"]["note_detail_map"][note_id]["note"]
-        return None
+        state = self._parse_initial_state(html)
+        if not state:
+            return None
+        note_dict = humps.decamelize(state)
+        return note_dict.get("note", {}).get("note_detail_map", {}).get(note_id, {}).get("note")
 
     def extract_creator_info_from_html(self, html: str) -> Optional[Dict]:
         """Extract user information from HTML
@@ -58,12 +70,10 @@ class XiaoHongShuExtractor:
         Returns:
             Dict: User information dictionary
         """
-        match = re.search(
-            r"<script>window.__INITIAL_STATE__=(.+)<\/script>", html, re.M
-        )
-        if match is None:
-            return None
-        info = json.loads(match.group(1).replace(":undefined", ":null"), strict=False)
+        info = self._parse_initial_state(html)
         if info is None:
             return None
-        return info.get("user").get("userPageData")
+        user_info = info.get("user")
+        if not isinstance(user_info, dict):
+            return None
+        return user_info.get("userPageData")

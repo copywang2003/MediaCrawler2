@@ -27,6 +27,7 @@ import base64
 import json
 import random
 import re
+import shutil
 import urllib
 import urllib.parse
 from io import BytesIO
@@ -85,21 +86,51 @@ async def find_qrcode_img_from_canvas(page: Page, canvas_selector: str) -> str:
     return base64_image
 
 
-def show_qrcode(qr_code) -> None:  # type: ignore
-    """parse base64 encode qrcode image and show it"""
+def _decode_qrcode_image(qr_code: str) -> Image.Image:
     if "," in qr_code:
-        qr_code = qr_code.split(",")[1]
-    qr_code = base64.b64decode(qr_code)
-    image = Image.open(BytesIO(qr_code))
+        qr_code = qr_code.split(",", 1)[1]
+    return Image.open(BytesIO(base64.b64decode(qr_code))).convert("RGB")
 
-    # Add a square border around the QR code and display it within the border to improve scanning accuracy.
+
+def _add_qrcode_border(image: Image.Image) -> Image.Image:
+    """Add a white border around the QR code to improve scanning accuracy."""
     width, height = image.size
     new_image = Image.new('RGB', (width + 20, height + 20), color=(255, 255, 255))
     new_image.paste(image, (10, 10))
     draw = ImageDraw.Draw(new_image)
     draw.rectangle((0, 0, width + 19, height + 19), outline=(0, 0, 0), width=1)
-    del ImageShow.UnixViewer.options["save_all"]
-    new_image.show()
+    return new_image
+
+
+def _render_qrcode_for_terminal(image: Image.Image, terminal_width: Optional[int] = None) -> str:
+    """Render a QR code image with double-width blocks for terminal scanning."""
+    terminal_width = terminal_width or shutil.get_terminal_size((100, 40)).columns
+    max_cells = max(21, terminal_width // 2)
+    target_width = min(image.width, max_cells)
+    target_height = max(1, round(image.height * target_width / image.width))
+    image = image.convert("L").resize((target_width, target_height), Image.Resampling.NEAREST)
+
+    lines = []
+    for y in range(image.height):
+        line = []
+        for x in range(image.width):
+            line.append("██" if image.getpixel((x, y)) < 128 else "  ")
+        lines.append("".join(line).rstrip())
+    return "\n".join(lines)
+
+
+def show_qrcode(qr_code, terminal: bool = False, terminal_width: Optional[int] = None) -> None:  # type: ignore
+    """Parse a base64 encoded QR code image and display it."""
+    image = _add_qrcode_border(_decode_qrcode_image(qr_code))
+
+    if terminal:
+        print("\nScan the QR code below with Xiaohongshu app and confirm login on your phone.")
+        print(_render_qrcode_for_terminal(image, terminal_width=terminal_width))
+        print("Waiting for scan confirmation ...\n")
+        return
+
+    ImageShow.UnixViewer.options.pop("save_all", None)
+    image.show()
 
 
 def get_user_agent() -> str:

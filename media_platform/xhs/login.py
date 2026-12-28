@@ -196,7 +196,20 @@ class XiaoHongShuLogin(AbstractLogin):
         # fix issue #12
         # we need to use partial function to call show_qrcode function and run in executor
         # then current asyncio event loop will not be blocked
-        partial_show_qrcode = functools.partial(utils.show_qrcode, base64_qrcode_img)
+        show_qrcode_in_terminal = (
+            config.ENABLE_CDP_MODE
+            and not config.CDP_CONNECT_EXISTING
+            and config.CDP_HEADLESS
+        )
+        if show_qrcode_in_terminal:
+            utils.logger.info(
+                "[XiaoHongShuLogin.login_by_qrcode] CDP headless mode detected, printing qrcode in terminal ..."
+            )
+        partial_show_qrcode = functools.partial(
+            utils.show_qrcode,
+            base64_qrcode_img,
+            terminal=show_qrcode_in_terminal,
+        )
         asyncio.get_running_loop().run_in_executor(executor=None, func=partial_show_qrcode)
 
         utils.logger.info(f"[XiaoHongShuLogin.login_by_qrcode] waiting for scan code login, remaining time is 120s")

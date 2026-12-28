@@ -341,6 +341,22 @@ def test_xhs_live_photo_survives_html_detail_extraction():
     assert items[1].backup_urls == ("https://backup/live",)
 
 
+def test_xhs_creator_info_survives_js_initial_state_literals():
+    state = """
+    <script>window.__INITIAL_STATE__={
+      "user": {
+        "userPageData": {"posted": 120, "basicInfo": {"nickname": "creator"}},
+        "tabIds": new Set(["notes"]),
+        "activeSubTab": undefined
+      }
+    }</script>
+    """
+
+    info = XiaoHongShuExtractor().extract_creator_info_from_html(state)
+
+    assert info == {"posted": 120, "basicInfo": {"nickname": "creator"}}
+
+
 def test_xhs_missing_note_id_returns_empty():
     assert xhs_media.build_media_items({"type": "video"}) == []
 
