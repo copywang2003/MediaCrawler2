@@ -81,6 +81,44 @@ class DouYinClient(AbstractApiClient, ProxyRefreshMixin):
         # Initialize proxy pool (from ProxyRefreshMixin)
         self.init_proxy_pool(proxy_ip_pool)
 
+    async def _get_local_storage(self, retries: int = 3) -> Dict:
+        """Read localStorage after page navigations settle.
+
+        Douyin may auto-redirect after the initial load, especially when attaching to an
+        existing fingerprint browser profile. A plain evaluate can fail with
+        "Execution context was destroyed" while that redirect is happening.
+        """
+        if not self.playwright_page:
+            return {}
+
+        last_error: Optional[Exception] = None
+        for attempt in range(retries):
+            try:
+                try:
+                    await self.playwright_page.wait_for_load_state("domcontentloaded", timeout=5000)
+                except Exception:
+                    # The page may already be loaded, or still bouncing through redirects.
+                    pass
+                local_storage = await self.playwright_page.evaluate(
+                    """() => {
+                        const items = {};
+                        for (let i = 0; i < window.localStorage.length; i += 1) {
+                            const key = window.localStorage.key(i);
+                            items[key] = window.localStorage.getItem(key);
+                        }
+                        return items;
+                    }"""
+                )
+                return local_storage or {}
+            except Exception as exc:
+                last_error = exc
+                await asyncio.sleep(0.5 * (attempt + 1))
+
+        utils.logger.warning(
+            f"[DouYinClient._get_local_storage] Failed to read localStorage after retries: {last_error}"
+        )
+        return {}
+
     async def __process_req_params(
         self,
         uri: str,
@@ -92,7 +130,7 @@ class DouYinClient(AbstractApiClient, ProxyRefreshMixin):
         if not params:
             return
         headers = headers or self.headers
-        local_storage: Dict = await self.playwright_page.evaluate("() => window.localStorage")  # type: ignore
+        local_storage: Dict = await self._get_local_storage()
         common_params = {
             "device_platform": "webapp",
             "aid": "6383",
@@ -161,7 +199,7 @@ class DouYinClient(AbstractApiClient, ProxyRefreshMixin):
         return await self.request(method="POST", url=f"{self._host}{uri}", data=data, headers=headers)
 
     async def pong(self, browser_context: BrowserContext) -> bool:
-        local_storage = await self.playwright_page.evaluate("() => window.localStorage")
+        local_storage = await self._get_local_storage(retries=5)
         if local_storage.get("HasUserLogin", "") == "1":
             return True
 
