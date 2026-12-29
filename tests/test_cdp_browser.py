@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import config
+from tools.ant_browser import AntBrowserRuntime
 from tools.cdp_browser import CDPBrowserManager
 
 
@@ -93,3 +94,35 @@ async def test_launched_browser_uses_discovered_websocket_url(monkeypatch):
     playwright.chromium.connect_over_cdp.assert_awaited_once_with(
         "ws://localhost:9223/devtools/browser/generated-id"
     )
+
+
+@pytest.mark.asyncio
+async def test_ant_browser_provider_launches_runtime_and_connects_by_discovery(monkeypatch):
+    monkeypatch.setattr(config, "CDP_BROWSER_PROVIDER", "ant")
+
+    manager = CDPBrowserManager()
+    runtime = AntBrowserRuntime(
+        profile_id="profile-1",
+        profile_name="dy-a",
+        debug_port=9333,
+        cdp_port=19900,
+        cdp_url="http://127.0.0.1:19900",
+        direct_debug_url="http://127.0.0.1:9333",
+        ready=True,
+        wait_timed_out=False,
+    )
+    manager._open_ant_browser_runtime = AsyncMock(return_value=runtime)  # type: ignore[method-assign]
+    manager._test_cdp_connection = AsyncMock(return_value=True)  # type: ignore[method-assign]
+    manager._connect_via_cdp = AsyncMock()  # type: ignore[method-assign]
+
+    browser_context = MagicMock()
+    manager._create_browser_context = AsyncMock(return_value=browser_context)  # type: ignore[method-assign]
+
+    playwright = MagicMock()
+
+    result = await manager.launch_and_connect(playwright)
+
+    assert result is browser_context
+    assert manager.debug_port == 9333
+    assert manager._external_cdp_provider == "Ant-Browser"
+    manager._connect_via_cdp.assert_awaited_once_with(playwright, use_existing_direct=False)

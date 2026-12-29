@@ -341,6 +341,62 @@ async def parse_cmd(argv: Optional[Sequence[str]] = None):
                 rich_help_panel="Proxy Configuration",
             ),
         ] = config.STATIC_PROXY_URL,
+        cdp_browser_provider: Annotated[
+            str,
+            typer.Option(
+                "--cdp_browser_provider",
+                help="CDP browser provider (chrome | ant). ant uses Ant-Browser LaunchServer.",
+                rich_help_panel="Runtime Configuration",
+            ),
+        ] = config.CDP_BROWSER_PROVIDER,
+        ant_browser_api_base: Annotated[
+            str,
+            typer.Option(
+                "--ant_browser_api_base",
+                help="Ant-Browser LaunchServer base URL, for example http://127.0.0.1:19900",
+                rich_help_panel="Runtime Configuration",
+            ),
+        ] = config.ANT_BROWSER_API_BASE,
+        ant_browser_profile_id: Annotated[
+            str,
+            typer.Option(
+                "--ant_browser_profile_id",
+                help="Ant-Browser profile ID to launch/connect",
+                rich_help_panel="Runtime Configuration",
+            ),
+        ] = config.ANT_BROWSER_PROFILE_ID,
+        ant_browser_profile_name: Annotated[
+            str,
+            typer.Option(
+                "--ant_browser_profile_name",
+                help="Ant-Browser profile name to launch/connect",
+                rich_help_panel="Runtime Configuration",
+            ),
+        ] = config.ANT_BROWSER_PROFILE_NAME,
+        ant_browser_launch_code: Annotated[
+            str,
+            typer.Option(
+                "--ant_browser_launch_code",
+                help="Ant-Browser launch code to launch/connect",
+                rich_help_panel="Runtime Configuration",
+            ),
+        ] = config.ANT_BROWSER_LAUNCH_CODE,
+        ant_browser_key: Annotated[
+            str,
+            typer.Option(
+                "--ant_browser_key",
+                help="Ant-Browser keyword/key selector to launch/connect",
+                rich_help_panel="Runtime Configuration",
+            ),
+        ] = config.ANT_BROWSER_KEY,
+        ant_browser_api_key: Annotated[
+            str,
+            typer.Option(
+                "--ant_browser_api_key",
+                help="Ant-Browser LaunchServer API key when auth is enabled",
+                rich_help_panel="Runtime Configuration",
+            ),
+        ] = config.ANT_BROWSER_API_KEY,
     ) -> SimpleNamespace:
         """MediaCrawler 命令行入口"""
 
@@ -376,6 +432,13 @@ async def parse_cmd(argv: Optional[Sequence[str]] = None):
         config.IP_PROXY_POOL_COUNT = ip_proxy_pool_count
         config.IP_PROXY_PROVIDER_NAME = ip_proxy_provider_name
         config.STATIC_PROXY_URL = static_proxy_url
+        config.CDP_BROWSER_PROVIDER = cdp_browser_provider.strip().lower()
+        config.ANT_BROWSER_API_BASE = ant_browser_api_base
+        config.ANT_BROWSER_PROFILE_ID = ant_browser_profile_id
+        config.ANT_BROWSER_PROFILE_NAME = ant_browser_profile_name
+        config.ANT_BROWSER_LAUNCH_CODE = ant_browser_launch_code
+        config.ANT_BROWSER_KEY = ant_browser_key
+        config.ANT_BROWSER_API_KEY = ant_browser_api_key
 
         # Set platform-specific ID lists for detail/creator mode
         if specified_id_list:

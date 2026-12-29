@@ -58,6 +58,9 @@ SAVE_LOGIN_STATE = True
 # 该方式使用真实浏览器环境，包括用户的扩展、Cookie 和设置，大幅降低被风控检测的风险
 ENABLE_CDP_MODE = True
 
+# CDP 浏览器来源：chrome=项目启动/连接普通 Chrome，ant=通过 Ant-Browser LaunchServer 启动并连接指纹浏览器实例
+CDP_BROWSER_PROVIDER = "chrome"
+
 # CDP 调试端口，用于与浏览器通信
 # 如果端口被占用，系统会自动尝试下一个可用端口
 CDP_DEBUG_PORT = 9222
@@ -75,6 +78,28 @@ CDP_HEADLESS = True
 # 终端二维码最大宽度，单位为渲染格数。实际字符宽度约为该值 * 2，高度约为该值 / 2。
 # 数值越小越省空间，过小可能影响扫码识别；建议 36 到 48。
 TERMINAL_QRCODE_SIZE = 42
+
+# ==================== Ant-Browser 指纹浏览器配置 ====================
+# Ant-Browser 项目地址：https://github.com/copywang2003/Ant-Browser
+# 使用前需要在 Ant-Browser 中开启 LaunchServer，并创建/配置好对应 Profile。
+# 当前项目调用 /api/runtime/session 启动实例并等待 CDP debugReady。
+ANT_BROWSER_API_BASE = "http://127.0.0.1:19900"
+ANT_BROWSER_API_KEY = ""
+ANT_BROWSER_API_KEY_HEADER = "X-Ant-Api-Key"
+
+# 下面至少配置一个选择条件。优先推荐 profile_id；也可以使用 launch_code、profile_name 或 key。
+ANT_BROWSER_PROFILE_ID = ""
+ANT_BROWSER_PROFILE_NAME = ""
+ANT_BROWSER_LAUNCH_CODE = ""
+ANT_BROWSER_KEY = ""
+ANT_BROWSER_MATCH_MODE = "unique"  # unique | first
+
+# 可选的一次性启动参数，透传给 Ant-Browser LaunchServer。
+ANT_BROWSER_START_URLS = []
+ANT_BROWSER_LAUNCH_ARGS = []
+ANT_BROWSER_PROXY_ID = ""
+ANT_BROWSER_PROXY_CONFIG = ""
+ANT_BROWSER_BACKGROUND = False
 
 # 浏览器启动超时时间（秒）
 BROWSER_LAUNCH_TIMEOUT = 60

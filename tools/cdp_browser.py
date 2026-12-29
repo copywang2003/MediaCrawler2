@@ -29,6 +29,7 @@ from playwright.async_api import Browser, BrowserContext, Playwright
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 import config
+from tools.ant_browser import AntBrowserClient, AntBrowserRuntime
 from tools.browser_launcher import BrowserLauncher
 from tools import utils
 
@@ -43,6 +44,7 @@ class CDPBrowserManager:
         self.browser: Optional[Browser] = None
         self.browser_context: Optional[BrowserContext] = None
         self.debug_port: Optional[int] = None
+        self._external_cdp_provider: Optional[str] = None
         self._cleanup_registered = False
 
     def _register_cleanup_handlers(self):
@@ -106,6 +108,9 @@ class CDPBrowserManager:
         Launch browser and connect via CDP
         """
         try:
+            if self._use_ant_browser():
+                return await self._connect_ant_browser(playwright, playwright_proxy, user_agent)
+
             if config.CDP_CONNECT_EXISTING:
                 # Connect to an existing browser that already has remote debugging enabled
                 return await self._connect_existing_browser(playwright, playwright_proxy, user_agent)
@@ -137,6 +142,60 @@ class CDPBrowserManager:
             utils.logger.error(f"[CDPBrowserManager] CDP browser launch failed: {e}")
             await self.cleanup()
             raise
+
+    def _use_ant_browser(self) -> bool:
+        provider = str(getattr(config, "CDP_BROWSER_PROVIDER", "chrome")).strip().lower()
+        return provider in {"ant", "ant-browser", "ant_browser"}
+
+    async def _connect_ant_browser(
+        self,
+        playwright: Playwright,
+        playwright_proxy: Optional[Dict] = None,
+        user_agent: Optional[str] = None,
+    ) -> BrowserContext:
+        """Launch or reuse an Ant-Browser profile through LaunchServer, then attach via CDP."""
+        runtime = await self._open_ant_browser_runtime()
+        self.debug_port = runtime.connect_port
+        self._external_cdp_provider = "Ant-Browser"
+        utils.logger.info(
+            "[CDPBrowserManager] Ant-Browser profile ready: "
+            f"profile_id={runtime.profile_id}, profile_name={runtime.profile_name}, "
+            f"debug_port={runtime.debug_port}, cdp_port={runtime.cdp_port}, connect_port={self.debug_port}"
+        )
+
+        if not await self._test_cdp_connection(self.debug_port):
+            raise RuntimeError(
+                f"Ant-Browser returned CDP port {self.debug_port}, but the port is not accessible"
+            )
+
+        await self._connect_via_cdp(playwright, use_existing_direct=False)
+        browser_context = await self._create_browser_context(playwright_proxy, user_agent)
+        self.browser_context = browser_context
+        return browser_context
+
+    async def _open_ant_browser_runtime(self) -> AntBrowserRuntime:
+        client = AntBrowserClient(
+            api_base=config.ANT_BROWSER_API_BASE,
+            api_key=config.ANT_BROWSER_API_KEY,
+            api_key_header=config.ANT_BROWSER_API_KEY_HEADER,
+        )
+        timeout = config.BROWSER_LAUNCH_TIMEOUT
+        utils.logger.info(
+            f"[CDPBrowserManager] Launching Ant-Browser profile via {config.ANT_BROWSER_API_BASE} ..."
+        )
+        return await client.open_runtime_session(
+            profile_id=config.ANT_BROWSER_PROFILE_ID,
+            profile_name=config.ANT_BROWSER_PROFILE_NAME,
+            launch_code=config.ANT_BROWSER_LAUNCH_CODE,
+            key=config.ANT_BROWSER_KEY,
+            match_mode=config.ANT_BROWSER_MATCH_MODE,
+            start_urls=list(config.ANT_BROWSER_START_URLS),
+            launch_args=list(config.ANT_BROWSER_LAUNCH_ARGS),
+            proxy_id=config.ANT_BROWSER_PROXY_ID,
+            proxy_config=config.ANT_BROWSER_PROXY_CONFIG,
+            background=config.ANT_BROWSER_BACKGROUND,
+            timeout_seconds=timeout,
+        )
 
     async def _connect_existing_browser(
         self,
@@ -311,12 +370,15 @@ class CDPBrowserManager:
             utils.logger.error(f"[CDPBrowserManager] Failed to get WebSocket URL: {e}")
             raise
 
-    async def _connect_via_cdp(self, playwright: Playwright):
+    async def _connect_via_cdp(self, playwright: Playwright, use_existing_direct: Optional[bool] = None):
         """
         Connect to browser via CDP
         """
         try:
-            if config.CDP_CONNECT_EXISTING:
+            if use_existing_direct is None:
+                use_existing_direct = config.CDP_CONNECT_EXISTING
+
+            if use_existing_direct:
                 # Existing browser remote debugging in Chrome 136+ does not expose
                 # /json/version. Connect directly and wait for user confirmation.
                 ws_url = f"ws://localhost:{self.debug_port}/devtools/browser"
@@ -510,9 +572,9 @@ class CDPBrowserManager:
                     self.browser = None
 
             # Close browser process (skip if connected to existing browser - we didn't launch it)
-            if config.CDP_CONNECT_EXISTING:
+            if config.CDP_CONNECT_EXISTING or self._external_cdp_provider:
                 utils.logger.info(
-                    "[CDPBrowserManager] Connected to existing browser, skipping process cleanup"
+                    "[CDPBrowserManager] Connected to external browser, skipping process cleanup"
                 )
             elif force or config.AUTO_CLOSE_BROWSER:
                 # force=True means force close, ignoring AUTO_CLOSE_BROWSER config
